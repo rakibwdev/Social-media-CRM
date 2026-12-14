@@ -13,6 +13,10 @@ Multi-owner platform where each site owner gets a storefront (custom domain) and
 - **Site owner** — owns a site, manages members/settings
 - **Site staff / employee** — site membership roles (`site_memberships.role`)
 
+## Dashboard
+- **Super admin Dashboard**
+- **Seller Dashboard** 
+
 ## Core features
 - **Sites & domains:** each site has name/status/template/settings. Custom domains resolve to exactly one site (`domains.hostname`).
 - **Public site:** landing page, product listing, product pages; COD order submission with contact + delivery details; order confirmation.
