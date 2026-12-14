@@ -1,0 +1,173 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Store, Shield, ArrowRight, User, Lock } from "lucide-react";
+import { getSellerByUsername, sellers } from "@/lib/data";
+
+type TeamMember = { username: string; password?: string; role: string; status: string; };
+
+function findTeamMember(username: string, password: string) {
+  for (const s of sellers) {
+    try {
+      const raw = localStorage.getItem(`smcrm_team_${s.id}`);
+      const list: TeamMember[] = raw ? JSON.parse(raw) : [];
+      const m = list.find((x) => x.username?.toLowerCase() === username.toLowerCase() && x.status === "active");
+      if (m) {
+        // demo: if password was set, require it; if not set (older records), allow
+        if (m.password && m.password !== password) return { seller: s, member: m, badPassword: true };
+        return { seller: s, member: m, badPassword: false };
+      }
+    } catch {}
+  }
+  return null;
+}
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [role, setRole] = useState<"seller" | "admin">("seller");
+  const [username, setUsername] = useState("rafi");
+  const [password, setPassword] = useState("demo1234");
+  const [error, setError] = useState<string | null>(null);
+
+  function handleLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    if (role === "admin") {
+      if (username.trim().toLowerCase() !== "admin") {
+        // allow any for demo but prefer admin
+      }
+      localStorage.setItem("smcrm_role", "admin");
+      localStorage.setItem("smcrm_sellerId", sellers[0].id);
+      router.push("/admin");
+      return;
+    }
+
+    const seller = getSellerByUsername(username.trim());
+    if (seller) {
+      localStorage.setItem("smcrm_role", "seller");
+      localStorage.setItem("smcrm_sellerId", seller.id);
+      localStorage.setItem("smcrm_userRole", "owner");
+      router.push("/dashboard");
+      return;
+    }
+
+    const teamHit = findTeamMember(username.trim(), password);
+    if (teamHit) {
+      if (teamHit.badPassword) {
+        setError("Wrong password.");
+        return;
+      }
+      localStorage.setItem("smcrm_role", "seller");
+      localStorage.setItem("smcrm_sellerId", teamHit.seller.id);
+      localStorage.setItem("smcrm_userRole", teamHit.member.role);
+      router.push("/dashboard");
+      return;
+    }
+
+    setError("Username not found. Try demo: rafi, nila, homebd — or a team username you added.");
+  }
+
+  return (
+    <div className="min-h-screen bg-[#f6f8fb] flex flex-col">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
+          <Link href="/" className="flex items-center gap-2">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white font-bold">S</div>
+            <span className="text-lg font-bold tracking-tight text-slate-900">
+              Sosal<span className="text-brand-600">CRM</span>
+            </span>
+          </Link>
+          <Link href="/" className="text-sm font-medium text-slate-600 hover:text-slate-900">Back to home</Link>
+        </div>
+      </header>
+
+      <main className="flex flex-1 items-center justify-center px-6 py-16">
+        <div className="w-full max-w-md">
+          <div className="text-center">
+            <p className="inline-flex items-center rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 border border-brand-100">
+              One CRM for all sellers
+            </p>
+            <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-900">Log in to SosalCRM</h1>
+            <p className="mt-2 text-slate-600">Each seller gets their own website domain. Everyone manages their business from this one CRM.</p>
+          </div>
+
+          <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-8 shadow-card">
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => { setRole("seller"); setUsername("rafi"); setError(null); }}
+                className={`flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition ${
+                  role === "seller"
+                    ? "border-brand-300 bg-brand-50 text-brand-700"
+                    : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <Store className="h-4 w-4" /> Seller
+              </button>
+              <button
+                type="button"
+                onClick={() => { setRole("admin"); setUsername("admin"); setError(null); }}
+                className={`flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold transition ${
+                  role === "admin"
+                    ? "border-brand-300 bg-brand-50 text-brand-700"
+                    : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <Shield className="h-4 w-4" /> Super Admin
+              </button>
+            </div>
+
+            <form onSubmit={handleLogin} className="mt-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700">Username</label>
+                <div className="relative mt-1.5">
+                  <User className="absolute left-3 top-3.5 h-4 w-4 text-slate-400" />
+                  <input
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder={role === "admin" ? "admin" : "your username"}
+                    className="w-full rounded-xl border border-slate-300 py-3 pl-10 pr-4 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                    autoComplete="username"
+                  />
+                </div>
+                {role === "seller" && (
+                  <p className="mt-1.5 text-xs text-slate-500">Demo usernames: <button type="button" className="font-medium text-brand-600" onClick={() => setUsername("rafi")}>rafi</button>, <button type="button" className="font-medium text-brand-600" onClick={() => setUsername("nila")}>nila</button>, <button type="button" className="font-medium text-brand-600" onClick={() => setUsername("homebd")}>homebd</button></p>
+                )}
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700">Password</label>
+                <div className="relative mt-1.5">
+                  <Lock className="absolute left-3 top-3.5 h-4 w-4 text-slate-400" />
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Password"
+                    className="w-full rounded-xl border border-slate-300 py-3 pl-10 pr-4 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                    autoComplete="current-password"
+                  />
+                </div>
+              </div>
+
+              {error && <p className="rounded-lg border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
+
+              <button
+                type="submit"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-3.5 text-sm font-semibold text-white hover:bg-brand-700"
+              >
+                Log in to CRM <ArrowRight className="h-4 w-4" />
+              </button>
+            </form>
+
+            <p className="mt-5 text-center text-xs text-slate-500">
+              Demo: any password works. Each seller uses their own username to access the same CRM.
+            </p>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
