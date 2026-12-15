@@ -30,6 +30,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     STATUS_CHOICES = [("active", "Active"), ("inactive", "Inactive")]
 
     email = models.EmailField(unique=True)
+    # Login username (User ID). Nullable so superusers created by email only
+    # (and legacy users) don't collide on a unique "" value.
+    username = models.CharField(max_length=150, unique=True, null=True, blank=True)
     password = models.CharField(max_length=128, db_column="password_hash")
     name = models.CharField(max_length=255, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="active")

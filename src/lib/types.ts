@@ -21,6 +21,9 @@ export interface Seller {
   // Demo mode only: set by super admin when creating/editing a seller.
   // Seed sellers have no password set (any password works in demo).
   password?: string;
+  // Set when this seller also has a real backend (Django) account/site.
+  backendUserId?: number;
+  backendSiteId?: number;
 }
 
 export interface Product {

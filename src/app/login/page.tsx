@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Store, Shield, ArrowRight, User, Lock } from "lucide-react";
-import { getStoredSellerByUsername, loadAllSellers, sellers } from "@/lib/data";
+import { getStoredSellerByUsername, loadAllSellers, sellers, upsertSeller } from "@/lib/data";
+import { backendLogin, backendMySites } from "@/lib/api";
+import type { Seller } from "@/lib/types";
 
 type TeamMember = { username: string; password?: string; role: string; status: string; };
 
@@ -30,8 +32,16 @@ export default function LoginPage() {
   const [username, setUsername] = useState("rafi");
   const [password, setPassword] = useState("demo1234");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [knownUsernames, setKnownUsernames] = useState<string[]>(["rafi", "nila", "homebd"]);
 
-  function handleLogin(e: React.FormEvent) {
+  useEffect(() => {
+    try {
+      setKnownUsernames(loadAllSellers().map((s) => s.username));
+    } catch {}
+  }, []);
+
+  async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
 
@@ -73,7 +83,47 @@ export default function LoginPage() {
       return;
     }
 
-    setError("Username not found. Try demo: rafi, nila, homebd — or a team username you added.");
+    // Not found in this browser — try the backend (server accounts work
+    // from any browser/origin, unlike browser-only demo sellers).
+    setBusy(true);
+    try {
+      const identifier = username.trim();
+      const { token, user } = await backendLogin(identifier, password);
+      const sites = await backendMySites(token);
+      const site = sites[0];
+      if (!site) throw new Error("no-site");
+      const existingLocal = loadAllSellers().find((s) => s.backendSiteId === site.id);
+      const localSeller: Seller = existingLocal
+        ? { ...existingLocal, backendUserId: user.id, backendSiteId: site.id }
+        : {
+            id: `s-${site.id}`,
+            name: site.name,
+            slug: site.slug,
+            username: (user.username || identifier).toLowerCase(),
+            email: user.email,
+            phone: "",
+            domain: `${site.slug}.com`,
+            planId: "starter",
+            joinedAt: (site.created_at || "").slice(0, 10) || new Date().toISOString().slice(0, 10),
+            avatarColor: "#2f7df6",
+            backendUserId: user.id,
+            backendSiteId: site.id,
+          };
+      try {
+        upsertSeller(localSeller);
+      } catch {}
+      localStorage.setItem("smcrm_role", "seller");
+      localStorage.setItem("smcrm_sellerId", localSeller.id);
+      localStorage.setItem("smcrm_userRole", "owner");
+      router.push("/dashboard");
+      return;
+    } catch {
+      setError(
+        "Username not found here, or wrong password on the server. If this seller was created before server accounts existed, open Admin → Sellers → Edit → Save to migrate it to the server, then log in again. Also use the same address/browser where you created it (localhost:3000, not 127.0.0.1)."
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -140,7 +190,16 @@ export default function LoginPage() {
                   />
                 </div>
                 {role === "seller" && (
-                  <p className="mt-1.5 text-xs text-slate-500">Demo usernames: <button type="button" className="font-medium text-brand-600" onClick={() => setUsername("rafi")}>rafi</button>, <button type="button" className="font-medium text-brand-600" onClick={() => setUsername("nila")}>nila</button>, <button type="button" className="font-medium text-brand-600" onClick={() => setUsername("homebd")}>homebd</button></p>
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    Seller usernames in this browser:{" "}
+                    {knownUsernames.map((u, i) => (
+                      <span key={u}>
+                        {i > 0 ? ", " : ""}
+                        <button type="button" className="font-medium text-brand-600" onClick={() => setUsername(u)}>{u}</button>
+                      </span>
+                    ))}
+                    {" "}— sellers with a server account can also log in here from any browser.
+                  </p>
                 )}
               </div>
               <div>
@@ -162,9 +221,10 @@ export default function LoginPage() {
 
               <button
                 type="submit"
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-3.5 text-sm font-semibold text-white hover:bg-brand-700"
+                disabled={busy}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-3.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
               >
-                Log in to CRM <ArrowRight className="h-4 w-4" />
+                {busy ? "Logging in..." : "Log in to CRM"} <ArrowRight className="h-4 w-4" />
               </button>
             </form>
 

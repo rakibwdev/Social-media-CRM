@@ -1,4 +1,4 @@
-from django.contrib.auth import authenticate
+from django.db.models import Q
 from rest_framework import serializers
 
 from .models import User
@@ -7,7 +7,7 @@ from .models import User
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ["id", "email", "name", "status", "created_at", "is_superuser"]
+        fields = ["id", "username", "email", "name", "status", "created_at", "is_superuser"]
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -15,22 +15,54 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "email", "name", "password"]
+        fields = ["id", "username", "email", "name", "password"]
 
     def create(self, validated_data):
         password = validated_data.pop("password")
         return User.objects.create_user(password=password, **validated_data)
 
 
+class MeUpdateSerializer(serializers.ModelSerializer):
+    password = serializers.CharField(write_only=True, min_length=6, required=False)
+
+    class Meta:
+        model = User
+        fields = ["id", "username", "email", "name", "password"]
+        extra_kwargs = {
+            "username": {"required": False, "allow_null": True},
+            "email": {"required": False},
+            "name": {"required": False},
+        }
+
+    def update(self, instance, validated_data):
+        password = validated_data.pop("password", None)
+        instance = super().update(instance, validated_data)
+        if password:
+            instance.set_password(password)
+            instance.save(update_fields=["password"])
+        return instance
+
+
 class LoginSerializer(serializers.Serializer):
-    email = serializers.EmailField()
+    # Accept any of these keys: {"login": ...}, {"username": ...} or the
+    # legacy {"email": ...}. The value may be a username (User ID) or an email.
+    login = serializers.CharField(required=False, allow_blank=True)
+    username = serializers.CharField(required=False, allow_blank=True)
+    email = serializers.CharField(required=False, allow_blank=True)
     password = serializers.CharField(write_only=True)
 
     def validate(self, attrs):
-        user = authenticate(email=attrs["email"], password=attrs["password"])
-        if not user:
+        identifier = (attrs.get("login") or attrs.get("username") or attrs.get("email") or "").strip()
+        if not identifier:
+            raise serializers.ValidationError("Username or email is required")
+        user = (
+            User.objects.filter(Q(email__iexact=identifier) | Q(username__iexact=identifier))
+            .first()
+        )
+        if not user or not user.check_password(attrs["password"]):
             raise serializers.ValidationError("Invalid credentials")
         if user.status != "active":
             raise serializers.ValidationError("User is inactive")
         attrs["user"] = user
+        attrs["identifier"] = identifier
         return attrs

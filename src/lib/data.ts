@@ -398,9 +398,9 @@ export function loadAllSellers(): Seller[] {
 }
 
 export function saveAllSellers(list: Seller[]) {
-  try {
-    localStorage.setItem(SELLERS_KEY, JSON.stringify(list));
-  } catch {}
+  // Intentionally not swallowed: callers surface storage failures
+  // (quota / private mode) instead of silently losing the seller.
+  localStorage.setItem(SELLERS_KEY, JSON.stringify(list));
 }
 
 export function upsertSeller(seller: Seller): Seller[] {

@@ -7,6 +7,7 @@ import { calcSubscription, formatMoney, getProductsBySeller, plans, slugifySelle
 import { useOrders } from "@/lib/useOrders";
 import { useSellers } from "@/lib/useSellers";
 import type { Plan, Seller } from "@/lib/types";
+import { ApiError, backendLogin, backendPatchMe, backendPatchSite, provisionBackendSeller } from "@/lib/api";
 import { ExternalLink, Pencil, Plus, Store, X } from "lucide-react";
 
 type SellerForm = {
@@ -39,6 +40,7 @@ export default function AdminSellersPage() {
   const [form, setForm] = useState<SellerForm>(emptyForm);
   const [error, setError] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   function onChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
     setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
@@ -80,7 +82,7 @@ export default function AdminSellersPage() {
     return value.trim().toLowerCase().replace(/^https?:\/\//, "").split("/")[0];
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setSavedMsg(null);
@@ -108,32 +110,102 @@ export default function AdminSellersPage() {
     if (others.some((s) => s.slug === slug)) return setError(`Store slug "${slug}" is already taken.`);
     if (others.some((s) => s.domain.toLowerCase() === domain)) return setError(`Domain "${domain}" is already used by another seller.`);
 
-    if (isEdit) {
-      updateSeller(editingId as string, {
-        name,
-        username,
-        email,
-        phone,
-        slug,
-        domain,
-        planId: form.planId,
-        ...(form.password ? { password: form.password } : {}),
-      });
-      setSavedMsg(`Seller "${name}" updated. Login: @${username}${form.password ? " with the new password" : ""}.`);
-    } else {
-      addSeller({
-        name,
-        username,
-        email,
-        password: form.password,
-        phone,
-        slug,
-        domain,
-        planId: form.planId,
-      });
-      setSavedMsg(`Seller "${name}" added. They can log in as @${username} with the password you set.`);
+    // --- Backend account (best effort; local demo record is always saved) ---
+    let backendIds: Partial<Pick<Seller, "backendUserId" | "backendSiteId">> = {};
+    let backendNote = "";
+    setSaving(true);
+    try {
+      if (isEdit) {
+        const existing = sellers.find((s) => s.id === editingId);
+        const isSeed = ["s1", "s2", "s3"].includes(editingId as string);
+        if (existing && !isSeed) {
+          try {
+            if (!existing.backendSiteId) {
+              // Seller was created browser-only before server accounts existed:
+              // saving the edit now migrates it to a real backend account.
+              const pw = form.password || existing.password || "";
+              if (pw) {
+                backendIds = await provisionBackendSeller({ username, email, name, password: pw, slug, domain });
+                backendNote = " A server account was created too — this seller can now log in from any browser.";
+              }
+            } else if (existing.password) {
+              const { token } = await backendLogin(existing.email, existing.password);
+              await backendPatchMe(token, {
+                username,
+                email,
+                name,
+                ...(form.password ? { password: form.password } : {}),
+              });
+              await backendPatchSite(token, existing.backendSiteId, { name, slug });
+              backendNote = " Server account updated too.";
+            }
+          } catch {
+            backendNote = " (Saved in this browser only — backend sync failed; check the API is running.)";
+          }
+        }
+      } else {
+        try {
+          backendIds = await provisionBackendSeller({
+            username,
+            email,
+            name,
+            password: form.password,
+            slug,
+            domain,
+          });
+          backendNote = " A server account was also created, so they can log in from any browser.";
+        } catch (err) {
+          if (err instanceof ApiError) {
+            setError(`Backend rejected this seller: ${err.message}`);
+            setSaving(false);
+            return;
+          }
+          backendNote = " Saved in this browser only — backend API unreachable (is the Docker backend running?).";
+        }
+      }
+
+      // --- Local demo record (dashboard/session/storefront in this browser) ---
+      try {
+        if (isEdit) {
+          updateSeller(editingId as string, {
+            name,
+            username,
+            email,
+            phone,
+            slug,
+            domain,
+            planId: form.planId,
+            ...backendIds,
+            ...(form.password ? { password: form.password } : {}),
+          });
+          setSavedMsg(
+            `Seller "${name}" updated. Login: @${username}${form.password ? " with the new password" : ""}.${backendNote}`
+          );
+        } else {
+          addSeller({
+            name,
+            username,
+            email,
+            password: form.password,
+            phone,
+            slug,
+            domain,
+            planId: form.planId,
+            ...backendIds,
+          });
+          setSavedMsg(
+            `Seller "${name}" added. They can log in as @${username} with the password you set.${backendNote}`
+          );
+        }
+      } catch {
+        setError("Could not save the seller in this browser's storage (storage full or private browsing?). The seller was NOT saved — please try again.");
+        setSaving(false);
+        return;
+      }
+      closeForm();
+    } finally {
+      setSaving(false);
     }
-    closeForm();
   }
 
   return (
@@ -217,8 +289,8 @@ export default function AdminSellersPage() {
                 </div>
                 {error && <p className="sm:col-span-2 rounded-lg border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
                 <div className="sm:col-span-2 flex flex-wrap items-center gap-3 pt-2">
-                  <button type="submit" className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-sm font-semibold text-white hover:bg-brand-700">
-                    <Plus className="h-4 w-4" /> {editingId ? "Save changes" : "Add seller"}
+                  <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60">
+                    <Plus className="h-4 w-4" /> {saving ? "Saving..." : editingId ? "Save changes" : "Add seller"}
                   </button>
                   <button type="button" onClick={closeForm} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
                 </div>
