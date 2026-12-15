@@ -14,7 +14,7 @@ Multi-owner platform where each site owner gets a storefront (custom domain) and
 - **Site staff / employee** — site membership roles (`site_memberships.role`)
 
 ## Dashboard
-- **Super admin Dashboard**
+- **Super admin Dashboard - admin can add and edit saler**
 - **Seller Dashboard** 
 
 ## Core features
@@ -102,6 +102,28 @@ npm run dev
 - `POST /api/public/orders/` (COD checkout), `GET/PATCH /api/orders/?site_id=...`
 - `GET /api/reports/sales/?site_id=...&date_from=...&date_to=...&statuses=confirmed,delivered`
 - `GET/POST /api/courier-integrations/`, `GET/POST /api/shipments/`, `POST /api/shipments/create-request/`
+
+## Registration, subscriptions, payments & multi-business
+
+Full workflow (real backend + PostgreSQL, not mock):
+
+`Register (/register) → Login (/login) → Plans (/plans) → Send Money payment
+(POST /api/payments/, pending) → Admin verifies (Admin → Subscriptions) →
+Business form (/dashboard/business) → Dashboard with business switcher`
+
+- One user account manages **multiple businesses** (each business = a `Site`
+  with its own memberships, products/orders data and storefront). Switch
+  businesses from the dashboard sidebar without logging out.
+- Plan business limits are enforced by the API on business creation
+  (Starter 1, Growth 3, Scale unlimited; 1-business allowance before payment).
+- Key endpoints: `POST /api/auth/register/`, `POST /api/auth/login/` (username
+  or email), `GET /api/plans/`, `POST /api/payments/`,
+  `GET /api/subscriptions/me/`, `POST /api/payments/<id>/verify|reject/`
+  (superuser), `GET/POST /api/sites/`.
+- Architecture, data model and admin operations:
+  [`docs/PROJECT.md`](docs/PROJECT.md). Build/verify loop and smoke harness:
+  [`docs/LOOP_ENGINEERING.md`](docs/LOOP_ENGINEERING.md)
+  (`python3 scripts/smoke_api.py`).
 
 ## Demo mode
 The Next.js UI includes a localStorage-backed demo (login with usernames `rafi` / `nila` / `homebd`, admin: `admin`) so the flows work without the backend running. Point `NEXT_PUBLIC_API_BASE_URL` to the Django API to switch to real data.

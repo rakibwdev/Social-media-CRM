@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { loadAllSellers, sellers as seedSellers, demoSellerId } from "./data";
+import { syncBackendBusinesses } from "./businessSync";
 import type { Seller } from "./types";
 
 export function useSellerSession() {
@@ -17,6 +18,15 @@ export function useSellerSession() {
       setSellerId(stored);
     }
     setReady(true);
+
+    // Logged in with a backend account: sync its businesses (sites) into
+    // the local seller list so the business switcher shows all of them.
+    const token = localStorage.getItem("smcrm_api_token");
+    if (token) {
+      syncBackendBusinesses(token)
+        .then((list) => setAllSellers(list))
+        .catch(() => {});
+    }
   }, []);
 
   const seller: Seller = allSellers.find((s) => s.id === sellerId) || allSellers[0] || seedSellers[0];

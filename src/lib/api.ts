@@ -26,8 +26,55 @@ export interface BackendSite {
   id: number;
   name: string;
   slug: string;
+  business_type?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  description?: string;
+  logo_url?: string | null;
   status: string;
   created_at?: string;
+}
+
+export interface BackendPlan {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  price_minor: number;
+  price: number;
+  billing_duration_days: number;
+  features: string[];
+  business_limit: number | null;
+}
+
+export interface BackendPayment {
+  id: number;
+  plan: number;
+  plan_name: string;
+  provider: string;
+  sender_phone: string;
+  transaction_id: string;
+  amount_minor: number;
+  status: string;
+  subscription_status?: string | null;
+  created_at: string;
+}
+
+export interface SubscriptionMe {
+  subscription: {
+    id: number;
+    status: string;
+    started_at: string | null;
+    expires_at: string | null;
+    plan: BackendPlan;
+  } | null;
+  payment_status: string | null;
+  latest_payment: BackendPayment | null;
+  business_limit: number | null;
+  businesses_used: number;
+  can_create_business: boolean;
+  user: BackendUser;
 }
 
 async function apiFetch(path: string, init?: RequestInit & { token?: string }): Promise<any> {
@@ -159,4 +206,85 @@ export async function provisionBackendSeller(input: {
   }
 
   return { backendUserId: user.id, backendSiteId: siteId };
+}
+
+// --- Registration / plans / payments / businesses ---
+
+export async function backendMe(token: string): Promise<BackendUser> {
+  return apiFetch("/auth/me/", { token });
+}
+
+export async function fetchPlans(): Promise<BackendPlan[]> {
+  return apiFetch("/plans/");
+}
+
+export async function fetchMySubscription(token: string): Promise<SubscriptionMe> {
+  return apiFetch("/subscriptions/me/", { token });
+}
+
+export async function createPayment(
+  token: string,
+  input: { plan_id: number; provider: string; sender_phone: string; transaction_id: string; amount_minor: number }
+): Promise<BackendPayment> {
+  return apiFetch("/payments/", { method: "POST", token, body: JSON.stringify(input) });
+}
+
+export async function listPayments(token: string, statusFilter?: string): Promise<BackendPayment[]> {
+  return apiFetch(`/payments/${statusFilter ? `?status=${statusFilter}` : ""}`, { token });
+}
+
+export async function verifyPayment(token: string, id: number, adminNote?: string): Promise<BackendPayment> {
+  return apiFetch(`/payments/${id}/verify/`, {
+    method: "POST",
+    token,
+    body: JSON.stringify({ admin_note: adminNote || "" }),
+  });
+}
+
+export async function rejectPayment(token: string, id: number, adminNote?: string): Promise<BackendPayment> {
+  return apiFetch(`/payments/${id}/reject/`, {
+    method: "POST",
+    token,
+    body: JSON.stringify({ admin_note: adminNote || "" }),
+  });
+}
+
+export async function backendDomains(token: string, siteId: number): Promise<any[]> {
+  return apiFetch(`/domains/?site_id=${siteId}`, { token });
+}
+
+async function apiFormFetch(path: string, token: string, method: string, form: FormData): Promise<any> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      method,
+      signal: controller.signal,
+      headers: { Authorization: `Token ${token}` },
+      body: form,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const detail =
+        data?.detail ||
+        (typeof data === "object"
+          ? Object.entries(data)
+              .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(" ") : String(v)}`)
+              .join("; ")
+          : "") ||
+        `Request failed (${res.status})`;
+      throw new ApiError(detail, res.status);
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function createBusiness(token: string, form: FormData): Promise<BackendSite> {
+  return apiFormFetch("/sites/", token, "POST", form);
+}
+
+export async function updateBusiness(token: string, siteId: number, form: FormData): Promise<BackendSite> {
+  return apiFormFetch(`/sites/${siteId}/`, token, "PATCH", form);
 }

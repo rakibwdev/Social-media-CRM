@@ -1,5 +1,7 @@
 from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
 from .models import Domain, Page, Site, SiteMembership
@@ -14,6 +16,8 @@ class IsAuthenticated(permissions.IsAuthenticated):
 class SiteViewSet(viewsets.ModelViewSet):
     serializer_class = SiteSerializer
     permission_classes = [IsAuthenticated]
+    # Business form posts multipart (logo upload) as well as JSON.
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_queryset(self):
         user = self.request.user
@@ -22,6 +26,17 @@ class SiteViewSet(viewsets.ModelViewSet):
         return Site.objects.filter(memberships__user=user).distinct().order_by("-created_at")
 
     def perform_create(self, serializer):
+        # Enforce the subscription plan's business limit (superusers exempt;
+        # users without an active subscription get the 1-business allowance).
+        from apps.billing.services import business_limit_info
+
+        info = business_limit_info(self.request.user)
+        if not info["can_create_business"]:
+            limit = info["business_limit"]
+            raise PermissionDenied(
+                f"Your current plan allows {limit} business(es) and you already have {info['businesses_used']}. "
+                "Please upgrade your subscription to add more businesses."
+            )
         site = serializer.save(created_by=self.request.user)
         SiteMembership.objects.get_or_create(site=site, user=self.request.user, defaults={"role": "owner"})
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { BarChart3, Users, CreditCard, LogOut, Menu, X, Store } from "lucide-react";
 import { useState } from "react";
 
@@ -23,7 +23,17 @@ export default function AdminShell({
   action?: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+
+  function handleLogout() {
+    try {
+      localStorage.removeItem("smcrm_api_token");
+      localStorage.removeItem("smcrm_role");
+    } catch {}
+    setOpen(false);
+    router.push("/login");
+  }
 
   const Sidebar = ({ mobile }: { mobile?: boolean }) => (
     <div className="flex min-h-screen flex-col px-4 py-5">
@@ -72,9 +82,9 @@ export default function AdminShell({
         <Link href="/dashboard" onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50">
           <Store className="h-4 w-4 text-slate-400" /> Seller dashboard
         </Link>
-        <Link href="/login" onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50">
+        <button onClick={handleLogout} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50">
           <LogOut className="h-4 w-4 text-slate-400" /> Log out
-        </Link>
+        </button>
       </div>
     </div>
   );

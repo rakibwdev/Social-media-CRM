@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     "apps.orders",
     "apps.courier",
     "apps.media",
+    "apps.billing",
 ]
 
 MIDDLEWARE = [

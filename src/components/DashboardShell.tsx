@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Package,
@@ -18,6 +18,7 @@ import {
   Shield,
   Images,
   Users,
+  Building2,
 } from "lucide-react";
 import { useState } from "react";
 import { useSellerSession } from "@/lib/useSession";
@@ -33,6 +34,7 @@ const nav = [
   { href: "/dashboard/domains", label: "Domains", icon: Globe },
   { href: "/dashboard/delivery", label: "Courier", icon: Truck },
   { href: "/dashboard/team", label: "Team & Roles", icon: Users },
+  { href: "/dashboard/business", label: "My Businesses", icon: Building2 },
 ];
 
 export default function DashboardShell({
@@ -179,6 +181,17 @@ function SidebarContent({
   onClose?: () => void;
   mobile?: boolean;
 }) {
+  const router = useRouter();
+
+  function handleLogout() {
+    try {
+      localStorage.removeItem("smcrm_api_token");
+      localStorage.removeItem("smcrm_role");
+    } catch {}
+    onNav?.();
+    router.push("/login");
+  }
+
   return (
     <div className="flex min-h-screen flex-col px-4 py-5">
       <div className="flex items-center justify-between px-2">
@@ -196,7 +209,7 @@ function SidebarContent({
       </div>
 
       <div className="mt-8 px-2">
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Seller account</p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Current business</p>
         <div className="mt-3 flex items-center gap-3">
           <div
             className="flex h-10 w-10 items-center justify-center rounded-full text-white font-bold"
@@ -225,7 +238,14 @@ function SidebarContent({
           </select>
           <ChevronDown className="pointer-events-none absolute right-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
         </div>
-        <p className="mt-2 px-1 text-[11px] text-slate-400">Demo switch (in production you log in as one user)</p>
+        <p className="mt-2 px-1 text-[11px] text-slate-400">Switch business without logging out — your account can manage many businesses.</p>
+        <Link
+          href="/dashboard/business"
+          onClick={onNav}
+          className="mt-2 flex items-center gap-1.5 px-1 text-[11px] font-semibold text-brand-600 hover:text-brand-700"
+        >
+          <Building2 className="h-3.5 w-3.5" /> Add / manage businesses
+        </Link>
       </div>
 
       <nav className="mt-8 flex-1 space-y-1">
@@ -263,14 +283,13 @@ function SidebarContent({
           <Shield className="h-4 w-4 text-slate-400" />
           Super admin panel
         </Link>
-        <Link
-          href="/login"
-          onClick={onNav}
-          className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+        <button
+          onClick={handleLogout}
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
         >
           <LogOut className="h-4 w-4 text-slate-400" />
           Log out
-        </Link>
+        </button>
         <p className="px-3 pt-3 text-[11px] text-slate-400 truncate">{sellerEmail}</p>
       </div>
     </div>

@@ -35,6 +35,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     username = models.CharField(max_length=150, unique=True, null=True, blank=True)
     password = models.CharField(max_length=128, db_column="password_hash")
     name = models.CharField(max_length=255, blank=True)
+    phone = models.CharField(max_length=30, blank=True, default="")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="active")
     created_at = models.DateTimeField(auto_now_add=True)
 

@@ -7,15 +7,16 @@ from .models import User
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ["id", "username", "email", "name", "status", "created_at", "is_superuser"]
+        fields = ["id", "username", "email", "name", "phone", "status", "created_at", "is_superuser"]
 
 
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=6)
+    phone = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
 
     class Meta:
         model = User
-        fields = ["id", "username", "email", "name", "password"]
+        fields = ["id", "username", "email", "name", "phone", "password"]
 
     def create(self, validated_data):
         password = validated_data.pop("password")
@@ -24,10 +25,11 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 class MeUpdateSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=6, required=False)
+    phone = serializers.CharField(max_length=30, required=False, allow_blank=True)
 
     class Meta:
         model = User
-        fields = ["id", "username", "email", "name", "password"]
+        fields = ["id", "username", "email", "name", "phone", "password"]
         extra_kwargs = {
             "username": {"required": False, "allow_null": True},
             "email": {"required": False},

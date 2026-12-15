@@ -11,6 +11,7 @@ urlpatterns = [
     path("api/", include("apps.orders.urls")),
     path("api/", include("apps.courier.urls")),
     path("api/", include("apps.media.urls")),
+    path("api/", include("apps.billing.urls")),
 ]
 
 # In production (DEBUG=0) uploaded media should be served by the reverse
