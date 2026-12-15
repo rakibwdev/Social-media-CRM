@@ -14,7 +14,7 @@ Multi-owner platform where each site owner gets a storefront (custom domain) and
 - **Site staff / employee** — site membership roles (`site_memberships.role`)
 
 ## Dashboard
-- **Super admin Dashboard**
+- **Super admin Dashboard - admin can add and edit saler**
 - **Seller Dashboard** 
 
 ## Core features
