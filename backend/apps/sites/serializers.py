@@ -4,10 +4,22 @@ from .models import Domain, Page, Site, SiteMembership
 
 
 class SiteSerializer(serializers.ModelSerializer):
+    logo_url = serializers.SerializerMethodField()
+
     class Meta:
         model = Site
-        fields = ["id", "name", "slug", "status", "created_by", "created_at"]
+        fields = [
+            "id", "name", "slug", "business_type", "email", "phone",
+            "address", "description", "logo", "logo_url", "status",
+            "created_by", "created_at",
+        ]
         read_only_fields = ["id", "created_by", "created_at"]
+
+    def get_logo_url(self, obj):
+        if not obj.logo:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(obj.logo.url) if request else obj.logo.url
 
 
 class SiteMembershipSerializer(serializers.ModelSerializer):

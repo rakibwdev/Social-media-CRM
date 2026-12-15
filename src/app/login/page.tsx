@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Store, Shield, ArrowRight, User, Lock } from "lucide-react";
-import { getStoredSellerByUsername, loadAllSellers, sellers, upsertSeller } from "@/lib/data";
-import { backendLogin, backendMySites } from "@/lib/api";
-import type { Seller } from "@/lib/types";
+import { getStoredSellerByUsername, loadAllSellers, sellers } from "@/lib/data";
+import { backendLogin } from "@/lib/api";
+import { setApiToken, syncBackendBusinesses } from "@/lib/businessSync";
 
 type TeamMember = { username: string; password?: string; role: string; status: string; };
 
@@ -41,14 +41,28 @@ export default function LoginPage() {
     } catch {}
   }, []);
 
+  function afterLoginPath(fallback: string) {
+    try {
+      const next = sessionStorage.getItem("smcrm_after_login");
+      if (next) {
+        sessionStorage.removeItem("smcrm_after_login");
+        return next;
+      }
+    } catch {}
+    return fallback;
+  }
+
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
 
     if (role === "admin") {
-      if (username.trim().toLowerCase() !== "admin") {
-        // allow any for demo but prefer admin
-      }
+      // If these are real backend superuser credentials, store the API
+      // token so payment verification (Admin → Subscriptions) works.
+      try {
+        const { token, user } = await backendLogin(username.trim(), password);
+        if (user.is_superuser) setApiToken(token);
+      } catch {}
       localStorage.setItem("smcrm_role", "admin");
       localStorage.setItem("smcrm_sellerId", sellers[0].id);
       router.push("/admin");
@@ -63,10 +77,15 @@ export default function LoginPage() {
         setError("Wrong password.");
         return;
       }
+      // Best effort: prime the backend token so plans/payments work too.
+      try {
+        const { token } = await backendLogin(seller.email, password);
+        setApiToken(token);
+      } catch {}
       localStorage.setItem("smcrm_role", "seller");
       localStorage.setItem("smcrm_sellerId", seller.id);
       localStorage.setItem("smcrm_userRole", "owner");
-      router.push("/dashboard");
+      router.push(afterLoginPath("/dashboard"));
       return;
     }
 
@@ -79,7 +98,7 @@ export default function LoginPage() {
       localStorage.setItem("smcrm_role", "seller");
       localStorage.setItem("smcrm_sellerId", teamHit.seller.id);
       localStorage.setItem("smcrm_userRole", teamHit.member.role);
-      router.push("/dashboard");
+      router.push(afterLoginPath("/dashboard"));
       return;
     }
 
@@ -88,34 +107,20 @@ export default function LoginPage() {
     setBusy(true);
     try {
       const identifier = username.trim();
-      const { token, user } = await backendLogin(identifier, password);
-      const sites = await backendMySites(token);
-      const site = sites[0];
-      if (!site) throw new Error("no-site");
-      const existingLocal = loadAllSellers().find((s) => s.backendSiteId === site.id);
-      const localSeller: Seller = existingLocal
-        ? { ...existingLocal, backendUserId: user.id, backendSiteId: site.id }
-        : {
-            id: `s-${site.id}`,
-            name: site.name,
-            slug: site.slug,
-            username: (user.username || identifier).toLowerCase(),
-            email: user.email,
-            phone: "",
-            domain: `${site.slug}.com`,
-            planId: "starter",
-            joinedAt: (site.created_at || "").slice(0, 10) || new Date().toISOString().slice(0, 10),
-            avatarColor: "#2f7df6",
-            backendUserId: user.id,
-            backendSiteId: site.id,
-          };
-      try {
-        upsertSeller(localSeller);
-      } catch {}
+      const { token } = await backendLogin(identifier, password);
+      setApiToken(token);
+      // Sync ALL of the user's businesses into this browser's switcher list.
+      const synced = await syncBackendBusinesses(token).catch(() => loadAllSellers());
+      const firstBackend = synced.find((s) => s.backendSiteId);
+      if (!firstBackend) {
+        // Registered account with no business yet — send to onboarding.
+        router.push(afterLoginPath("/dashboard/business"));
+        return;
+      }
       localStorage.setItem("smcrm_role", "seller");
-      localStorage.setItem("smcrm_sellerId", localSeller.id);
+      localStorage.setItem("smcrm_sellerId", firstBackend.id);
       localStorage.setItem("smcrm_userRole", "owner");
-      router.push("/dashboard");
+      router.push(afterLoginPath("/dashboard"));
       return;
     } catch {
       setError(
@@ -228,7 +233,11 @@ export default function LoginPage() {
               </button>
             </form>
 
-            <p className="mt-5 text-center text-xs text-slate-500">
+            <p className="mt-5 text-center text-sm text-slate-500">
+              New to SosalCRM?{" "}
+              <Link href="/register" className="font-semibold text-brand-600 hover:text-brand-700">Create an account</Link>
+            </p>
+            <p className="mt-2 text-center text-xs text-slate-500">
               Demo sellers accept any password. Sellers added by the super admin use the password set for them. Each seller uses their own username to access the same CRM.
             </p>
           </div>

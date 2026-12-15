@@ -7,6 +7,13 @@ class Site(models.Model):
 
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, unique=True)
+    # Business profile (onboarding form)
+    business_type = models.CharField(max_length=100, blank=True, default="")
+    email = models.EmailField(blank=True, default="")
+    phone = models.CharField(max_length=30, blank=True, default="")
+    address = models.TextField(blank=True, default="")
+    description = models.TextField(blank=True, default="")
+    logo = models.FileField(upload_to="business_logos/%Y/%m/", blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="active")
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_sites"
