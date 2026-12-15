@@ -34,6 +34,47 @@ Notes: `products.stock_quantity` is included to support stock status; Django sto
 4. Backend API: http://localhost:8000/api/
 5. Admin: http://localhost:8000/admin/
 
+## Publish on a VPS (production Docker)
+
+The Compose setup is production-ready: the frontend is built with
+`next build`/`next start`, the backend runs gunicorn (migrations + static
+files handled automatically, WhiteNoise serves admin static), PostgreSQL
+and uploaded media persist in Docker volumes.
+
+1. On your server (Ubuntu/Debian with Docker installed), clone the repo:
+   ```bash
+   git clone <your-repo-url> sosal-crm && cd sosal-crm
+   ```
+2. Create and edit the env file — set your server IP/domain and a strong secret:
+   ```bash
+   cp .env.example .env
+   nano .env   # POSTGRES_PASSWORD, DJANGO_SECRET_KEY, DJANGO_ALLOWED_HOSTS,
+               # CORS_ALLOWED_ORIGINS, NEXT_PUBLIC_API_BASE_URL=http://YOUR_IP:8000/api
+   ```
+   Generate a secret key with:
+   `python3 -c "import secrets; print(secrets.token_urlsafe(50))"`
+3. Build and start in the background:
+   ```bash
+   docker compose up --build -d
+   docker compose logs -f   # check everything started, Ctrl+C to stop following
+   ```
+4. Create the super admin account:
+   ```bash
+   docker compose exec backend python manage.py createsuperuser
+   ```
+5. Open your site:
+   - Frontend: `http://YOUR_SERVER_IP:3000`
+   - Django admin: `http://YOUR_SERVER_IP:8000/admin/`
+   - API: `http://YOUR_SERVER_IP:8000/api/`
+
+Updates later: `git pull && docker compose up --build -d`
+
+Notes:
+- Open ports **3000** and **8000** in your server firewall (e.g. `ufw allow 3000`, `ufw allow 8000`). PostgreSQL is bound to localhost only.
+- `NEXT_PUBLIC_API_BASE_URL` is baked into the frontend at **build** time — if you change it in `.env`, rebuild with `docker compose up --build -d`.
+- For a public domain with HTTPS, put Caddy or nginx in front (proxy `3000`/`8000`, serve `/media/` from the `media_data` volume, terminate TLS) and set `DJANGO_DEBUG=0`, your domain in `DJANGO_ALLOWED_HOSTS`, and `CSRF_TRUSTED_ORIGINS=https://your-domain`.
+- Product image uploads from the dashboard work in the browser (demo storage). The backend also accepts real file uploads for when the UI is wired to the API: `POST /api/media-files/` and `POST /api/product-images/` (multipart `file` field), stored on the `media_data` volume.
+
 ## Backend (local, without Docker)
 ```bash
 cd backend
@@ -57,6 +98,7 @@ npm run dev
 - `GET/POST /api/sites/`, `GET /api/sites/by-domain/?hostname=...`, `GET /api/sites/current/`
 - `GET/POST /api/domains/`, `GET/POST /api/pages/`
 - `GET/POST /api/products/` (dashboard), `GET /api/products/public/?site_id=...` (storefront)
+- `POST /api/media-files/`, `POST /api/product-images/` — multipart image upload (`file` field) or JSON with `img_url`/`media_url`; response includes the resolved `url`
 - `POST /api/public/orders/` (COD checkout), `GET/PATCH /api/orders/?site_id=...`
 - `GET /api/reports/sales/?site_id=...&date_from=...&date_to=...&statuses=confirmed,delivered`
 - `GET/POST /api/courier-integrations/`, `GET/POST /api/shipments/`, `POST /api/shipments/create-request/`

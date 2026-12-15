@@ -1,5 +1,6 @@
 from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
 from apps.sites.models import SiteMembership
@@ -54,3 +55,5 @@ class ProductImageViewSet(SiteScopedMixin, viewsets.ModelViewSet):
     serializer_class = ProductImageSerializer
     queryset = ProductImage.objects.all()
     permission_classes = [permissions.IsAuthenticated]
+    # Accept both JSON (media_url) and multipart file uploads.
+    parser_classes = [MultiPartParser, FormParser, JSONParser]

@@ -4,12 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Store, Shield, ArrowRight, User, Lock } from "lucide-react";
-import { getSellerByUsername, sellers } from "@/lib/data";
+import { getStoredSellerByUsername, loadAllSellers, sellers } from "@/lib/data";
 
 type TeamMember = { username: string; password?: string; role: string; status: string; };
 
 function findTeamMember(username: string, password: string) {
-  for (const s of sellers) {
+  for (const s of loadAllSellers()) {
     try {
       const raw = localStorage.getItem(`smcrm_team_${s.id}`);
       const list: TeamMember[] = raw ? JSON.parse(raw) : [];
@@ -45,8 +45,14 @@ export default function LoginPage() {
       return;
     }
 
-    const seller = getSellerByUsername(username.trim());
+    const seller = getStoredSellerByUsername(username.trim());
     if (seller) {
+      // Sellers created by the super admin have a password set — enforce it.
+      // Seed/demo sellers have none, so any password still works for them.
+      if (seller.password && seller.password !== password) {
+        setError("Wrong password.");
+        return;
+      }
       localStorage.setItem("smcrm_role", "seller");
       localStorage.setItem("smcrm_sellerId", seller.id);
       localStorage.setItem("smcrm_userRole", "owner");
@@ -163,7 +169,7 @@ export default function LoginPage() {
             </form>
 
             <p className="mt-5 text-center text-xs text-slate-500">
-              Demo: any password works. Each seller uses their own username to access the same CRM.
+              Demo sellers accept any password. Sellers added by the super admin use the password set for them. Each seller uses their own username to access the same CRM.
             </p>
           </div>
         </div>

@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { getSellerBySlug, products as allProducts, formatMoney, getProductsBySeller } from "@/lib/data";
-import type { Product } from "@/lib/types";
+import { getStoredSellerBySlug, formatMoney, getProductsBySeller } from "@/lib/data";
+import type { Product, Seller } from "@/lib/types";
 import OrderForm from "@/components/OrderForm";
 import { ArrowLeft, Phone, ShieldCheck, Truck, BadgeCheck } from "lucide-react";
 
@@ -25,25 +25,25 @@ function loadStock(): Record<string, number> {
 }
 
 export default function ProductPage({ params }: { params: { slug: string; id: string } }) {
-  const seller = getSellerBySlug(params.slug);
+  const [seller, setSeller] = useState<Seller | undefined>(undefined);
   const [custom, setCustom] = useState<Product[]>([]);
   const [overrides, setOverrides] = useState<Record<string, Partial<Product>>>({});
   const [stockMap, setStockMap] = useState<Record<string, number>>({});
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    setSeller(getStoredSellerBySlug(params.slug));
     setCustom(loadCustomProducts());
     setOverrides(loadOverrides());
     setStockMap(loadStock());
     setReady(true);
-  }, []);
+  }, [params.slug]);
 
+  if (!ready) return <div className="min-h-screen flex items-center justify-center text-slate-500">Loading...</div>;
   if (!seller) return <div className="min-h-screen flex items-center justify-center text-slate-600">Store not found.</div>;
 
   const base = getProductsBySeller(seller.id).map((p) => ({ ...p, ...(overrides[p.id] || {}), stock: stockMap[p.id] ?? (overrides[p.id]?.stock as number | undefined) ?? p.stock }));
   const product = [...base, ...custom.filter((p) => p.sellerId === seller.id).map((p) => ({ ...p, stock: stockMap[p.id] ?? p.stock }))].find((p) => p.id === params.id);
-
-  if (!ready) return <div className="min-h-screen flex items-center justify-center text-slate-500">Loading...</div>;
   if (!product) {
     return (
       <div className="min-h-screen flex items-center justify-center text-slate-600">

@@ -31,8 +31,16 @@ class Product(models.Model):
 class ProductImage(models.Model):
     site = models.ForeignKey("sites.Site", on_delete=models.CASCADE, related_name="product_images")
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="images")
-    media_url = models.URLField(max_length=1000)
+    # Uploaded file (served from MEDIA_ROOT); media_url kept for externally hosted images.
+    file = models.FileField(upload_to="products/%Y/%m/", blank=True)
+    media_url = models.URLField(max_length=1000, blank=True)
     sort_order = models.PositiveIntegerField(default=0)
+
+    @property
+    def url(self):
+        if self.file:
+            return self.file.url
+        return self.media_url
 
     class Meta:
         db_table = "product_images"

@@ -1,12 +1,14 @@
 "use client";
 
 import AdminShell from "@/components/AdminShell";
-import { sellers, plans, calcSubscription, formatMoney } from "@/lib/data";
+import { plans, calcSubscription, formatMoney } from "@/lib/data";
 import { useOrders } from "@/lib/useOrders";
+import { useSellers } from "@/lib/useSellers";
 import { Check } from "lucide-react";
 
 export default function AdminSubscriptionsPage() {
   const { orders, ready } = useOrders();
+  const { sellers, ready: sellersReady } = useSellers();
 
   const rows = sellers.map((seller) => {
     const units = orders
@@ -20,7 +22,7 @@ export default function AdminSubscriptionsPage() {
 
   return (
     <AdminShell title="Subscriptions & billing" subtitle="Plans, usage, and estimated monthly charges for all sellers.">
-      {!ready ? <p className="text-slate-500">Loading...</p> : (
+      {!ready || !sellersReady ? <p className="text-slate-500">Loading...</p> : (
         <div className="space-y-8">
           {/* Plans */}
           <div>

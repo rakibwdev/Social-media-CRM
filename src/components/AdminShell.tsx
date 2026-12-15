@@ -15,10 +15,12 @@ export default function AdminShell({
   children,
   title,
   subtitle,
+  action,
 }: {
   children: React.ReactNode;
   title: string;
   subtitle?: string;
+  action?: React.ReactNode;
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -105,9 +107,14 @@ export default function AdminShell({
         </aside>
         <main className="min-w-0 flex-1">
           <div className="border-b border-slate-200 bg-white px-6 py-5 sm:px-8">
-            <p className="text-sm text-slate-500">Super admin</p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
-            {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-sm text-slate-500">Super admin</p>
+                <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
+                {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+              </div>
+              {action && <div className="shrink-0">{action}</div>}
+            </div>
           </div>
           <div className="p-6 sm:p-8">{children}</div>
         </main>

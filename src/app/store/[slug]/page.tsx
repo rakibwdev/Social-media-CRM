@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { getSellerBySlug, getProductsBySeller, formatMoney } from "@/lib/data";
-import type { Product } from "@/lib/types";
+import { getStoredSellerBySlug, getProductsBySeller, formatMoney } from "@/lib/data";
+import type { Product, Seller } from "@/lib/types";
 import { ShoppingBag, Phone, ArrowRight, Star } from "lucide-react";
 
 type SectionType = "hero" | "products" | "about" | "testimonials" | "contact" | "footer";
@@ -43,18 +43,26 @@ function loadBuilder(sellerId: string): PageBuilder | null {
 }
 
 export default function StorePage({ params }: { params: { slug: string } }) {
-  const seller = getSellerBySlug(params.slug);
+  const [seller, setSeller] = useState<Seller | undefined>(undefined);
+  const [sellerReady, setSellerReady] = useState(false);
   const [custom, setCustom] = useState<Product[]>([]);
   const [overrides, setOverrides] = useState<Record<string, Partial<Product>>>({});
   const [stockMap, setStockMap] = useState<Record<string, number>>({});
   const [page, setPage] = useState<PageBuilder | null>(null);
 
   useEffect(() => {
+    const found = getStoredSellerBySlug(params.slug);
+    setSeller(found);
+    setSellerReady(true);
     setCustom(loadCustomProducts());
     setOverrides(loadOverrides());
     setStockMap(loadStock());
-    if (seller) setPage(loadBuilder(seller.id));
-  }, [seller?.id]);
+    if (found) setPage(loadBuilder(found.id));
+  }, [params.slug]);
+
+  if (!sellerReady) {
+    return <div className="min-h-screen flex items-center justify-center text-slate-500">Loading...</div>;
+  }
 
   if (!seller) {
     return <div className="min-h-screen flex items-center justify-center text-slate-600">Store not found. <Link href="/" className="ml-2 text-brand-600 underline">Go home</Link></div>;

@@ -374,6 +374,61 @@ export function getSeller(sellerId: string) {
   return sellers.find((s) => s.id === sellerId);
 }
 
+// --- Stored sellers (super-admin Add/Edit Seller, demo persistence) ---
+// Added/edited sellers are kept in localStorage and merged over the seed
+// sellers above, so admin-created sellers can log in and use the dashboard.
+export const SELLERS_KEY = "smcrm_sellers";
+
+export function loadAllSellers(): Seller[] {
+  if (typeof window === "undefined") return sellers;
+  try {
+    const raw = localStorage.getItem(SELLERS_KEY);
+    const stored: Seller[] = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(stored)) return sellers;
+    const valid = stored.filter((s) => s && typeof s.id === "string" && typeof s.username === "string");
+    const byId = new Map(valid.map((s) => [s.id, s]));
+    const merged = sellers.map((s) => byId.get(s.id) || s);
+    for (const s of valid) {
+      if (!sellers.some((seed) => seed.id === s.id)) merged.push(s);
+    }
+    return merged;
+  } catch {
+    return sellers;
+  }
+}
+
+export function saveAllSellers(list: Seller[]) {
+  try {
+    localStorage.setItem(SELLERS_KEY, JSON.stringify(list));
+  } catch {}
+}
+
+export function upsertSeller(seller: Seller): Seller[] {
+  const list = loadAllSellers();
+  const idx = list.findIndex((s) => s.id === seller.id);
+  const next = idx >= 0 ? list.map((s) => (s.id === seller.id ? seller : s)) : [...list, seller];
+  saveAllSellers(next);
+  return next;
+}
+
+export function getStoredSellerByUsername(username: string) {
+  return loadAllSellers().find((s) => s.username.toLowerCase() === username.trim().toLowerCase());
+}
+
+export function getStoredSellerBySlug(slug: string) {
+  return loadAllSellers().find((s) => s.slug === slug);
+}
+
+export function slugifySeller(value: string) {
+  return (
+    value
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "") || ""
+  );
+}
+
 export function getProductsBySeller(sellerId: string) {
   return products.filter((p) => p.sellerId === sellerId);
 }

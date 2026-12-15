@@ -4,10 +4,18 @@ from .models import Product, ProductImage
 
 
 class ProductImageSerializer(serializers.ModelSerializer):
+    url = serializers.SerializerMethodField()
+
     class Meta:
         model = ProductImage
-        fields = ["id", "site", "product", "media_url", "sort_order"]
+        fields = ["id", "site", "product", "file", "media_url", "url", "sort_order"]
         read_only_fields = ["id"]
+
+    def get_url(self, obj):
+        request = self.context.get("request")
+        if obj.file:
+            return request.build_absolute_uri(obj.file.url) if request else obj.file.url
+        return obj.media_url
 
 
 class ProductSerializer(serializers.ModelSerializer):

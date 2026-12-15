@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import AdminShell from "@/components/AdminShell";
-import { sellers, calcSubscription, formatMoney, getPlan } from "@/lib/data";
+import { calcSubscription, formatMoney, getPlan } from "@/lib/data";
 import { useOrders } from "@/lib/useOrders";
+import { useSellers } from "@/lib/useSellers";
 import { Users, ShoppingBag, TrendingUp, Wallet, ArrowRight, AlertTriangle } from "lucide-react";
 
 export default function AdminOverview() {
   const { orders, ready } = useOrders();
+  const { sellers, ready: sellersReady } = useSellers();
 
   const allOrders = orders;
   const activeOrders = allOrders.filter((o) => o.status !== "cancelled");
@@ -33,7 +35,7 @@ export default function AdminOverview() {
       title="Platform overview"
       subtitle="Track all sellers, sales performance, and subscription revenue."
     >
-      {!ready ? (
+      {!ready || !sellersReady ? (
         <p className="text-slate-500">Loading...</p>
       ) : (
         <div className="space-y-6">

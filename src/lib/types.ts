@@ -18,6 +18,9 @@ export interface Seller {
   planId: "starter" | "growth" | "scale";
   joinedAt: string;
   avatarColor: string;
+  // Demo mode only: set by super admin when creating/editing a seller.
+  // Seed sellers have no password set (any password works in demo).
+  password?: string;
 }
 
 export interface Product {

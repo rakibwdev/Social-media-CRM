@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import DashboardShell from "@/components/DashboardShell";
 import { useSellerSession } from "@/lib/useSession";
 import { useOrders } from "@/lib/useOrders";
 import { getProductsBySeller, formatMoney } from "@/lib/data";
 import type { Product } from "@/lib/types";
-import { ExternalLink, Minus, Plus, Package, X, ImagePlus, Pencil, Images } from "lucide-react";
+import { ExternalLink, Minus, Plus, Package, X, ImagePlus, Pencil, Images, Upload, Trash2 } from "lucide-react";
 import { useMedia } from "@/lib/useMedia";
+import { fileToImageDataUrl, isImageUrl, MAX_IMAGE_MB } from "@/lib/imageUpload";
 
 const STOCK_KEY = "smcrm_stock";
 const CUSTOM_PRODUCTS_KEY = "smcrm_custom_products";
@@ -44,6 +45,9 @@ export default function ProductsPage() {
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState<string | null>(null);
   const [showMediaPicker, setShowMediaPicker] = useState(false);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [imageDragOver, setImageDragOver] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const { items: mediaItems } = useMedia(seller.id);
@@ -87,6 +91,21 @@ export default function ProductsPage() {
 
   function onChange(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) {
     setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
+  }
+
+  async function handleImageFile(file: File | undefined) {
+    if (!file || imageBusy) return;
+    setError(null);
+    setImageBusy(true);
+    try {
+      const dataUrl = await fileToImageDataUrl(file);
+      setForm((f) => ({ ...f, image: dataUrl }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Image upload failed. Please try another image.");
+    } finally {
+      setImageBusy(false);
+      if (imageInputRef.current) imageInputRef.current.value = "";
+    }
   }
 
   function downloadStockCsv() {
@@ -178,7 +197,7 @@ export default function ProductsPage() {
   return (
     <DashboardShell
       title="Products"
-      subtitle="Add, edit, publish products and manage stock (Stock out / Available)."
+      subtitle="Add, edit, publish products and manage stock (Stock out / Available). In the form you can drag & drop or choose a file for the product image."
       action={
         <div className="flex items-center gap-2">
           <button onClick={downloadStockCsv} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
@@ -212,20 +231,48 @@ export default function ProductsPage() {
                   <input name="category" value={form.category} onChange={onChange} placeholder="e.g. Audio" className="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700">Image (emoji or URL)</label>
-                  <div className="mt-1.5 flex gap-2">
-                    <input name="image" value={form.image} onChange={onChange} placeholder="📦 or https://..." className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />
+                  <label className="block text-sm font-medium text-slate-700">Product image</label>
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/*,.svg"
+                    className="hidden"
+                    onChange={(e) => handleImageFile(e.target.files?.[0])}
+                  />
+                  <div
+                    onClick={() => !imageBusy && imageInputRef.current?.click()}
+                    onDragOver={(e) => { e.preventDefault(); setImageDragOver(true); }}
+                    onDragLeave={() => setImageDragOver(false)}
+                    onDrop={(e) => { e.preventDefault(); setImageDragOver(false); handleImageFile(e.dataTransfer.files?.[0]); }}
+                    className={`mt-1.5 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-5 text-center transition ${
+                      imageDragOver ? "border-brand-400 bg-brand-50/60" : "border-slate-300 bg-slate-50 hover:border-brand-400 hover:bg-brand-50/30"
+                    } ${imageBusy ? "pointer-events-none opacity-60" : ""}`}
+                  >
+                    <Upload className="h-6 w-6 text-slate-400" />
+                    <p className="mt-2 text-sm font-semibold text-slate-800">{imageBusy ? "Processing image..." : "Click or drop image to upload"}</p>
+                    <p className="mt-1 text-xs text-slate-500">JPG, PNG, WebP, GIF or SVG · max {MAX_IMAGE_MB}MB</p>
+                  </div>
+                  {isImageUrl(form.image) && (
+                    <div className="relative mt-3 h-44 w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={form.image} alt="Product preview" className="h-full w-full object-cover" />
+                      <div className="absolute right-2 top-2 flex gap-2">
+                        <button type="button" onClick={() => imageInputRef.current?.click()} disabled={imageBusy} className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-60">
+                          <Upload className="h-3.5 w-3.5" /> Replace
+                        </button>
+                        <button type="button" onClick={() => setForm((f) => ({ ...f, image: "📦" }))} className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-600 shadow-sm hover:bg-rose-50">
+                          <Trash2 className="h-3.5 w-3.5" /> Remove
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <div className="mt-3 flex gap-2">
+                    <input name="image" value={isImageUrl(form.image) ? "" : form.image} onChange={onChange} placeholder="…or paste image URL / emoji (📦)" className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" />
                     <button type="button" onClick={() => setShowMediaPicker(true)} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap">
                       <Images className="h-4 w-4" /> Media
                     </button>
                   </div>
-                  <p className="mt-1 text-xs text-slate-500">Pick from Media library (WordPress-style) or paste an image URL/emoji.</p>
-                  {(form.image.startsWith("http") || form.image.startsWith("data:") || form.image.startsWith("blob:")) && (
-                    <div className="mt-2 h-20 w-20 overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={form.image} alt="Preview" className="h-full w-full object-cover" />
-                    </div>
-                  )}
+                  <p className="mt-1 text-xs text-slate-500">Upload a new image, pick one from the Media library, or paste a URL/emoji.</p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700">Regular price (৳) *</label>
@@ -252,7 +299,7 @@ export default function ProductsPage() {
                 </div>
                 {error && <p className="sm:col-span-2 rounded-lg border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
                 <div className="sm:col-span-2 flex items-center gap-3 pt-2">
-                  <button type="submit" className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-sm font-semibold text-white hover:bg-brand-700"><Plus className="h-4 w-4" /> {editingId ? "Save changes" : "Save product"}</button>
+                  <button type="submit" disabled={imageBusy} className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"><Plus className="h-4 w-4" /> {imageBusy ? "Uploading image..." : editingId ? "Save changes" : "Save product"}</button>
                   <button type="button" onClick={() => { setShowForm(false); setEditingId(null); setError(null); }} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
                 </div>
               </form>
@@ -363,7 +410,7 @@ export default function ProductsPage() {
                   {mediaItems.length === 0 ? (
                     <div className="rounded-xl border border-dashed border-slate-300 px-6 py-10 text-center text-slate-500">
                       <p className="font-medium text-slate-700">No media found</p>
-                      <p className="mt-1 text-sm">Go to Dashboard → Media and add image URLs first.</p>
+                      <p className="mt-1 text-sm">Close this and use “Click or drop image to upload” above, or go to Dashboard → Media to add images first.</p>
                     </div>
                   ) : (
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

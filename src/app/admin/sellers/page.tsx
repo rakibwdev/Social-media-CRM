@@ -1,18 +1,231 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/AdminShell";
-import { sellers, calcSubscription, formatMoney, getProductsBySeller } from "@/lib/data";
+import { calcSubscription, formatMoney, getProductsBySeller, plans, slugifySeller } from "@/lib/data";
 import { useOrders } from "@/lib/useOrders";
-import { ExternalLink, Store } from "lucide-react";
+import { useSellers } from "@/lib/useSellers";
+import type { Plan, Seller } from "@/lib/types";
+import { ExternalLink, Pencil, Plus, Store, X } from "lucide-react";
+
+type SellerForm = {
+  name: string;
+  username: string;
+  email: string;
+  password: string;
+  phone: string;
+  domain: string;
+  slug: string;
+  planId: Plan["id"];
+};
+
+const emptyForm: SellerForm = {
+  name: "",
+  username: "",
+  email: "",
+  password: "",
+  phone: "",
+  domain: "",
+  slug: "",
+  planId: "starter",
+};
 
 export default function AdminSellersPage() {
   const { orders, ready } = useOrders();
+  const { sellers, ready: sellersReady, addSeller, updateSeller } = useSellers();
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<SellerForm>(emptyForm);
+  const [error, setError] = useState<string | null>(null);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  function onChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
+    setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
+  }
+
+  function openAdd() {
+    setEditingId(null);
+    setForm(emptyForm);
+    setError(null);
+    setSavedMsg(null);
+    setShowForm(true);
+  }
+
+  function openEdit(seller: Seller) {
+    setEditingId(seller.id);
+    setForm({
+      name: seller.name,
+      username: seller.username,
+      email: seller.email,
+      password: "",
+      phone: seller.phone,
+      domain: seller.domain,
+      slug: seller.slug,
+      planId: seller.planId,
+    });
+    setError(null);
+    setSavedMsg(null);
+    setShowForm(true);
+  }
+
+  function closeForm() {
+    setShowForm(false);
+    setEditingId(null);
+    setForm(emptyForm);
+    setError(null);
+  }
+
+  function normalizeDomain(value: string) {
+    return value.trim().toLowerCase().replace(/^https?:\/\//, "").split("/")[0];
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSavedMsg(null);
+
+    const name = form.name.trim();
+    const username = form.username.trim().toLowerCase();
+    const email = form.email.trim().toLowerCase();
+    const phone = form.phone.trim();
+    const slug = slugifySeller(form.slug || form.name || form.username);
+    const domain = normalizeDomain(form.domain) || (slug ? `${slug}.com` : "");
+    const isEdit = Boolean(editingId);
+
+    if (!name) return setError("Seller / shop name is required.");
+    if (!username) return setError("User ID (username) is required — the seller uses this to log in.");
+    if (!/^[a-z0-9_.-]+$/.test(username)) return setError("User ID can only contain letters, numbers, _ . - (no spaces).");
+    if (!email || !email.includes("@") || !email.includes(".")) return setError("A valid email is required.");
+    if (!isEdit && (!form.password || form.password.length < 6)) return setError("Password is required and must be at least 6 characters.");
+    if (isEdit && form.password && form.password.length < 6) return setError("New password must be at least 6 characters (or leave blank to keep the current one).");
+    if (!slug) return setError("Could not create a store slug from the name — please enter a slug manually.");
+    if (!domain || !domain.includes(".") || domain.includes(" ")) return setError("Domain must look like myshop.com (or leave blank to auto-create it).");
+
+    const others = sellers.filter((s) => s.id !== editingId);
+    if (others.some((s) => s.username.toLowerCase() === username)) return setError(`User ID "${username}" is already taken.`);
+    if (others.some((s) => s.email.toLowerCase() === email)) return setError(`Email "${email}" is already used by another seller.`);
+    if (others.some((s) => s.slug === slug)) return setError(`Store slug "${slug}" is already taken.`);
+    if (others.some((s) => s.domain.toLowerCase() === domain)) return setError(`Domain "${domain}" is already used by another seller.`);
+
+    if (isEdit) {
+      updateSeller(editingId as string, {
+        name,
+        username,
+        email,
+        phone,
+        slug,
+        domain,
+        planId: form.planId,
+        ...(form.password ? { password: form.password } : {}),
+      });
+      setSavedMsg(`Seller "${name}" updated. Login: @${username}${form.password ? " with the new password" : ""}.`);
+    } else {
+      addSeller({
+        name,
+        username,
+        email,
+        password: form.password,
+        phone,
+        slug,
+        domain,
+        planId: form.planId,
+      });
+      setSavedMsg(`Seller "${name}" added. They can log in as @${username} with the password you set.`);
+    }
+    closeForm();
+  }
 
   return (
-    <AdminShell title="Sellers" subtitle="All seller accounts, their domains, and performance.">
-      {!ready ? <p className="text-slate-500">Loading...</p> : (
+    <AdminShell
+      title="Sellers"
+      subtitle="All seller accounts, their domains, and performance."
+      action={
+        <button
+          onClick={() => (showForm ? closeForm() : openAdd())}
+          className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800"
+        >
+          {showForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+          {showForm ? "Close" : "Add new seller"}
+        </button>
+      }
+    >
+      {!ready || !sellersReady ? <p className="text-slate-500">Loading...</p> : (
         <div className="space-y-6">
+          <p className="text-sm text-slate-500">
+            {sellers.length} seller account{sellers.length !== 1 ? "s" : ""} — use the <span className="font-semibold text-slate-700">“Add new seller”</span> button at the top right, or <span className="font-semibold text-slate-700">Edit</span> on any seller card below.
+          </p>
+
+          {savedMsg && (
+            <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">{savedMsg}</p>
+          )}
+
+          {showForm && (
+            <div className="rounded-2xl border border-brand-200 bg-white p-6 shadow-sm">
+              <h2 className="text-lg font-semibold text-slate-900">{editingId ? "Edit seller" : "Add new seller"}</h2>
+              <p className="mt-1 text-sm text-slate-500">
+                {editingId
+                  ? "Update the seller's details. Leave the password blank to keep the current one."
+                  : "Create the seller's login account. They sign in to the CRM with this User ID, email and password — and get their own storefront."}
+              </p>
+              <form onSubmit={handleSubmit} className="mt-6 grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700">Seller / shop name *</label>
+                  <input name="name" value={form.name} onChange={onChange} placeholder="e.g. Arif Electronics" className={inputCls} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700">User ID (username) *</label>
+                  <input name="username" value={form.username} onChange={onChange} placeholder="e.g. arif123" autoComplete="off" className={inputCls} />
+                  <p className="mt-1 text-xs text-slate-500">This is the login ID for the seller dashboard.</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700">Email *</label>
+                  <input name="email" type="email" value={form.email} onChange={onChange} placeholder="seller@example.com" className={inputCls} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700">Password {editingId ? "" : "*"}</label>
+                  <input
+                    name="password"
+                    type="password"
+                    value={form.password}
+                    onChange={onChange}
+                    placeholder={editingId ? "Leave blank to keep current password" : "At least 6 characters"}
+                    autoComplete="new-password"
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700">Phone</label>
+                  <input name="phone" value={form.phone} onChange={onChange} placeholder="e.g. 01711-000000" className={inputCls} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700">Plan</label>
+                  <select name="planId" value={form.planId} onChange={onChange} className={inputCls}>
+                    {plans.map((p) => (
+                      <option key={p.id} value={p.id}>{p.name} — {formatMoney(p.monthlyFee)}/mo</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700">Domain</label>
+                  <input name="domain" value={form.domain} onChange={onChange} placeholder="e.g. arifelectronics.com (blank = auto)" className={inputCls} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700">Store slug</label>
+                  <input name="slug" value={form.slug} onChange={onChange} placeholder="Auto from shop name, e.g. arif-electronics" className={inputCls} />
+                  <p className="mt-1 text-xs text-slate-500">Storefront URL: /store/&lt;slug&gt;</p>
+                </div>
+                {error && <p className="sm:col-span-2 rounded-lg border border-rose-100 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
+                <div className="sm:col-span-2 flex flex-wrap items-center gap-3 pt-2">
+                  <button type="submit" className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-sm font-semibold text-white hover:bg-brand-700">
+                    <Plus className="h-4 w-4" /> {editingId ? "Save changes" : "Add seller"}
+                  </button>
+                  <button type="button" onClick={closeForm} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+                </div>
+              </form>
+            </div>
+          )}
+
           {sellers.map((seller) => {
             const sOrders = orders.filter((o) => o.sellerId === seller.id);
             const active = sOrders.filter((o) => o.status !== "cancelled");
@@ -36,8 +249,14 @@ export default function AdminSellersPage() {
                       <p className="text-xs text-slate-400">{seller.email} · Joined {seller.joinedAt}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 capitalize">{seller.planId} plan</span>
+                    <button
+                      onClick={() => openEdit(seller)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <Pencil className="h-4 w-4" /> Edit
+                    </button>
                     <Link href={`/store/${seller.slug}`} target="_blank" className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
                       <Store className="h-4 w-4" /> {seller.domain} <ExternalLink className="h-3.5 w-3.5" />
                     </Link>
@@ -53,7 +272,7 @@ export default function AdminSellersPage() {
                 </div>
                 <div className="px-6 py-4 text-sm text-slate-600">
                   <span className="font-medium text-slate-800">Products:</span>{" "}
-                  {products.map((p) => p.name).join(", ")}
+                  {products.length > 0 ? products.map((p) => p.name).join(", ") : "No products yet"}
                 </div>
               </div>
             );
@@ -63,6 +282,9 @@ export default function AdminSellersPage() {
     </AdminShell>
   );
 }
+
+const inputCls =
+  "mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100";
 
 function Metric({ label, value, note, valueClass }: { label: string; value: string; note?: string; valueClass?: string }) {
   return (
